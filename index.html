@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>AR Scanner Kelas Kebakaran (AI Object Detection)</title>
+  <!-- TensorFlow.js & Model Deteksi Benda COCO-SSD -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.10.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #000;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+    /* Tampilan Kamera Fullscreen */
+    #video {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100vw;
+      height: 100vh;
+      object-fit: cover;
+      z-index: 1;
+    }
+    /* Canvas Kotak AR di Atas Kamera */
+    #canvas {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 2;
+      pointer-events: none;
+    }
+    /* Status Loading Atas */
+    .top-status {
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.85);
+      color: #f8fafc;
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 12.5px;
+      font-weight: 600;
+      z-index: 10;
+      text-align: center;
+      width: 88%;
+      max-width: 420px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+    }
+    /* Kartu Hasil Deteksi AR di Bawah */
+    .result-card {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255, 255, 255, 0.96);
+      color: #0f172a;
+      padding: 14px 16px;
+      border-radius: 14px;
+      z-index: 10;
+      width: 90%;
+      max-width: 440px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+      border-left: 7px solid #64748b;
+      transition: all 0.25s ease;
+    }
+    .result-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+    .badge-kelas {
+      padding: 4px 10px;
+      border-radius: 6px;
+      color: #fff;
+      font-weight: bold;
+      font-size: 13px;
+    }
+    .detected-obj {
+      font-size: 12px;
+      color: #475569;
+      font-weight: 600;
+    }
+    .result-title {
+      font-size: 15px;
+      font-weight: bold;
+      margin: 0 0 4px 0;
+    }
+    .result-desc {
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: #334155;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="top-status" id="statusBar">
+    ⏳ Memuat AI Scanner Kelas Kebakaran...
+  </div>
+
+  <video id="video" autoplay playsinline muted></video>
+  <canvas id="canvas"></canvas>
+
+  <div class="result-card" id="resultCard">
+    <div class="result-header">
+      <span class="badge-kelas" id="badgeKelas" style="background:#64748b;">MENUNGGU OBJEK</span>
+      <span class="detected-obj" id="detectedObj">Arahkan kamera ke benda</span>
+    </div>
+    <p class="result-title" id="resultTitle">Arahkan Kamera ke Benda di Sekitar</p>
+    <p class="result-desc" id="resultDesc">
+      Coba arahkan kamera ke <b>buku/kertas</b> (Kelas A), <b>botol/kaleng</b> (Kelas B), <b>laptop/HP/kabel</b> (Kelas C), <b>benda logam</b> (Kelas D), atau <b>mangkuk/peralatan dapur</b> (Kelas K).
+    </p>
+  </div>
+
+  <script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const statusBar = document.getElementById('statusBar');
+
+    // Pemetaan Benda Nyata -> Kelas Kebakaran (A, B, C, D, K)
+    const fireClassRules = {
+      // KELAS A: Bahan Padat Non-Logam
+      'book': { kelas: 'A', namaBenda: 'Buku / Kertas', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Material selulosa/padat non-logam (kertas, buku, kardus) yang meninggalkan abu/bara saat terbakar.' },
+      'backpack': { kelas: 'A', namaBenda: 'Tas Kain / Tekstil', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Serat kain dan polimer padat yang terbakar membentuk bara api.' },
+      'handbag': { kelas: 'A', namaBenda: 'Tas / Bahan Kulit & Kain', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Material padat organik/sintetis yang termasuk klasifikasi kebakaran Kelas A.' },
+      'chair': { kelas: 'A', namaBenda: 'Kursi Kayu / Plastik', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Perabotan berbahan kayu, busa, atau plastik padat termasuk bahan bakar Kelas A.' },
+      'couch': { kelas: 'A', namaBenda: 'Sofa / Kain & Busa', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Material tekstil dan busa poliuretan padat termasuk potensi kebakaran Kelas A.' },
+      'bed': { kelas: 'A', namaBenda: 'Kasur / Tekstil', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Bahan padat mudah terbakar (kain, kapas, busa) pada area hunian.' },
+      'teddy bear': { kelas: 'A', namaBenda: 'Boneka Kain / Kapas', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Serat tekstil padat yang mudah menyala jika terkena sumber panas.' },
+
+      // KELAS B: Cairan & Gas Mudah Terbakar (Disimulasikan lewat wadah botol/kaleng)
+      'bottle': { kelas: 'B', namaBenda: 'Botol / Wadah Cairan', judul: 'Kelas B — Cairan Mudah Terbakar', color: '#dc2626', desc: 'Simulasi wadah cairan mudah terbakar (bensin, alkohol, pelarut kimia, tiner). Uap cairan sangat mudah tersulut api.' },
+      'cup': { kelas: 'B', namaBenda: 'Wadah Cairan Terbuka', judul: 'Kelas B — Cairan Mudah Terbakar', color: '#dc2626', desc: 'Simulasi cairan mudah terbakar di wadah terbuka yang berisiko tumpah dan menyebarkan nyala api.' },
+      'wine glass': { kelas: 'B', namaBenda: 'Wadah Cairan Beralkohol', judul: 'Kelas B — Cairan Mudah Terbakar', color: '#dc2626', desc: 'Cairan dengan titik nyala rendah (flammable liquid) masuk dalam kategori Kelas B.' },
+
+      // KELAS C: Peralatan Listrik Bertegangan
+      'laptop': { kelas: 'C', namaBenda: 'Laptop / Komputer', judul: 'Kelas C — Peralatan Listrik Aktif', color: '#2563eb', desc: 'Perangkat elektronik bertegangan listrik & baterai litium; risiko korsleting dan sengatan listrik saat pemadaman.' },
+      'cell phone': { kelas: 'C', namaBenda: 'Smartphone / Perangkat Elektronik', judul: 'Kelas C — Peralatan Listrik Aktif', color: '#2563eb', desc: 'Perangkat elektronik dan baterai berenergi listrik. Wajib menggunakan media pemadam non-konduktor.' },
+      'keyboard': { kelas: 'C', namaBenda: 'Keyboard / Perangkat Komputer', judul: 'Kelas C — Peralatan Listrik Aktif', color: '#2563eb', desc: 'Komponen instalasi komputer yang terhubung dengan arus listrik aktif.' },
+      'mouse': { kelas: 'C', namaBenda: 'Mouse / Perangkat Komputer', judul: 'Kelas C — Peralatan Listrik Aktif', color: '#2563eb', desc: 'Perangkat keras elektronik yang beroperasi dengan suplai daya listrik.' },
+      'tv': { kelas: 'C', namaBenda: 'Monitor / Layar TV', judul: 'Kelas C — Peralatan Listrik Aktif', color: '#2563eb', desc: 'Peralatan listrik bertegangan tinggi; pemadaman dengan air berisiko fatal akibat konduksi listrik.' },
+      'remote': { kelas: 'C', namaBenda: 'Perangkat Elektronik / Baterai', judul: 'Kelas C — Peralatan Listrik Aktif', color: '#2563eb', desc: 'Komponen rangkaian elektronik berdaya baterai/listrik.' },
+      'microwave': { kelas: 'C', namaBenda: 'Microwave / Alat Listrik Dapur', judul: 'Kelas C — Peralatan Listrik Aktif', color: '#2563eb', desc: 'Peralatan listrik berdaya besar; putuskan aliran listrik terlebih dahulu sebelum pemadaman.' },
+
+      // KELAS D: Logam Mudah Terbakar
+      'scissors': { kelas: 'D', namaBenda: 'Gunting Logam (Simulasi Logam)', judul: 'Kelas D — Logam Mudah Terbakar', color: '#ca8a04', desc: 'Simulasi material logam reaktif (magnesium, titanium, aluminium, natrium) di bengkel/industri yang terbakar pada suhu ekstrem.' },
+      'knife': { kelas: 'D', namaBenda: 'Bilah Logam (Simulasi Logam)', judul: 'Kelas D — Logam Mudah Terbakar', color: '#ca8a04', desc: 'Simulasi logam mudah terbakar. Dilarang disiram air karena memicu reaksi ledakan gas hidrogen.' },
+      'fork': { kelas: 'D', namaBenda: 'Logam (Simulasi Logam Industri)', judul: 'Kelas D — Logam Mudah Terbakar', color: '#ca8a04', desc: 'Simulasi kebakaran logam reaktif yang membutuhkan serbuk kering khusus (Dry Powder Kelas D).' },
+      'spoon': { kelas: 'D', namaBenda: 'Logam (Simulasi Logam Industri)', judul: 'Kelas D — Logam Mudah Terbakar', color: '#ca8a04', desc: 'Simulasi material logam yang dapat terbakar pada suhu tinggi di area pengolahan logam.' },
+
+      // KELAS K: Minyak & Lemak Memasak (Dapur)
+      'bowl': { kelas: 'K', namaBenda: 'Mangkuk / Wadah Minyak Dapur', judul: 'Kelas K — Minyak & Lemak Memasak', color: '#1e293b', desc: 'Simulasi penggorengan/wadah berisi minyak goreng nabati atau lemak hewani suhu tinggi di area dapur.' },
+      'pizza': { kelas: 'K', namaBenda: 'Makanan Berminyak / Lemak Dapur', judul: 'Kelas K — Minyak & Lemak Memasak', color: '#1e293b', desc: 'Lemak dan minyak masakan memiliki titik penyalaan otomatis (auto-ignition) tinggi dan butuh media Wet Chemical.' },
+      'donut': { kelas: 'K', namaBenda: 'Olahan Gorengan / Minyak Panas', judul: 'Kelas K — Minyak & Lemak Memasak', color: '#1e293b', desc: 'Residu minyak goreng panas di dapur komersial/rumah tangga berisiko memicu kebakaran Kelas K.' },
+      'oven': { kelas: 'K', namaBenda: 'Kompor / Oven Dapur', judul: 'Kelas K — Minyak & Lemak Memasak', color: '#1e293b', desc: 'Area memasak yang berkaitan langsung dengan pemanasan minyak dan lemak dapur.' }
+    };
+
+    let model = null;
+
+    // 1. Akses Kamera Belakang HP
+    async function setupCamera() {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+          audio: false
+        });
+        video.srcObject = stream;
+        return new Promise((resolve) => {
+          video.onloadedmetadata = () => {
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            resolve(video);
+          };
+        });
+      } catch (err) {
+        statusBar.innerText = '❌ Gagal mengakses kamera. Pastikan izin kamera aktif & gunakan HTTPS.';
+        console.error(err);
+      }
+    }
+
+    // 2. Jalankan Deteksi Real-Time
+    async function detectFrame() {
+      if (!model) return;
+
+      const predictions = await model.detect(video);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      let foundMatch = null;
+
+      predictions.forEach(pred => {
+        if (pred.score > 0.52 && fireClassRules[pred.class]) {
+          const rule = fireClassRules[pred.class];
+          if (!foundMatch) foundMatch = { rule, score: pred.score };
+
+          const [x, y, width, height] = pred.bbox;
+
+          // Gambar Kotak AR di Sekeliling Benda
+          ctx.strokeStyle = rule.color;
+          ctx.lineWidth = 4;
+          ctx.strokeRect(x, y, width, height);
+
+          // Efek Transparan di Dalam Kotak
+          ctx.fillStyle = rule.color + '26';
+          ctx.fillRect(x, y, width, height);
+
+          // Label AR Mengambang di Atas Benda
+          const labelText = `🔥 KELAS ${rule.kelas} (${Math.round(pred.score * 100)}%)`;
+          ctx.font = 'bold 16px Segoe UI, sans-serif';
+          const textWidth = ctx.measureText(labelText).width;
+
+          ctx.fillStyle = rule.color;
+          ctx.fillRect(x, y > 30 ? y - 30 : y, textWidth + 18, 28);
+
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(labelText, x + 9, y > 30 ? y - 10 : y + 20);
+        }
+      });
+
+      // Update Kartu Penjelasan di Bawah
+      if (foundMatch) {
+        const { rule, score } = foundMatch;
+        document.getElementById('resultCard').style.borderLeftColor = rule.color;
+        const badge = document.getElementById('badgeKelas');
+        badge.style.background = rule.color;
+        badge.innerText = `KELAS ${rule.kelas}`;
+        document.getElementById('detectedObj').innerText = `Terdeteksi: ${rule.namaBenda} (${Math.round(score * 100)}%)`;
+        document.getElementById('resultTitle').innerText = rule.judul;
+        document.getElementById('resultDesc').innerText = rule.desc;
+      }
+
+      requestAnimationFrame(detectFrame);
+    }
+
+    // 3. Inisialisasi Aplikasi
+    async function init() {
+      await setupCamera();
+      statusBar.innerText = '⏳ Mengunduh model AI pengenal benda...';
+      model = await cocoSsd.load();
+      statusBar.innerText = '✅ AR Scanner Aktif — Arahkan ke benda di depan';
+      detectFrame();
+    }
+
+    init();
+  </script>
+</body>
+</html>
