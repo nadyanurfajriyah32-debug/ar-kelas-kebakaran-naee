@@ -13,7 +13,7 @@
       font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     }
 
-    /* Layar Loading Cepat 1% - 100% */
+    /* Layar Loading Mulus 1% - 100% dalam 3 Detik */
     #loadingOverlay {
       position: fixed;
       inset: 0;
@@ -26,7 +26,7 @@
       align-items: center;
       padding: 24px;
       text-align: center;
-      transition: opacity 0.25s ease;
+      transition: opacity 0.3s ease;
     }
     .loader-badge {
       background: rgba(249, 115, 22, 0.16);
@@ -42,7 +42,7 @@
     .loader-icon {
       font-size: 46px;
       margin-bottom: 10px;
-      animation: pulse 0.6s infinite alternate;
+      animation: pulse 0.75s infinite alternate;
     }
     @keyframes pulse {
       from { transform: scale(0.94); }
@@ -187,7 +187,7 @@
       margin: 0 0 4px 0;
     }
     .result-desc {
-      font-size: 11.8px;
+      font-size: 11.6px;
       line-height: 1.42;
       color: #334155;
       margin: 0;
@@ -212,7 +212,7 @@
 </head>
 <body>
 
-  <!-- Loading Screen Cepat 1% - 100% -->
+  <!-- Loading Screen Mulus 1% - 100% dalam 3 Detik -->
   <div id="loadingOverlay">
     <div class="loader-badge">MEDIA PEMBELAJARAN WEBAR</div>
     <div class="loader-icon">🔥</div>
@@ -247,18 +247,18 @@
       <span class="badge-kelas" id="badgeKelas" style="background:#64748b;">SIAP MEMINDAI</span>
       <span class="detected-obj" id="detectedObj">Menunggu objek stabil</span>
     </div>
-    <p class="result-title" id="resultTitle">Contoh Benda Rumah, Kampus & Lingkungan:</p>
+    <p class="result-title" id="resultTitle">Contoh Benda Kelas, Kampus & Rumah:</p>
     <p class="result-desc" id="resultDesc">
-      • <b>Kelas A:</b> Buku/kertas, tas ransel, kursi/meja kayu, mangkuk plastik/melamin<br>
-      • <b>Kelas B:</b> Botol cairan/alkohol/hand sanitizer, wadah cairan<br>
-      • <b>Kelas C:</b> Laptop, HP, monitor/TV, keyboard, mouse, remote<br>
-      • <b>Kelas D:</b> Gunting, pisau, sendok/garpu & perkakas logam<br>
+      • <b>Kelas A:</b> Papan tulis, alat tulis (pulpen, spidol, pensil, buku/kertas), meja, kursi, tas, mangkuk<br>
+      • <b>Kelas B:</b> Botol cairan/alkohol/tinta isi ulang/hand sanitizer, wadah cairan<br>
+      • <b>Kelas C:</b> Laptop, HP, monitor/proyektor/TV, keyboard, mouse, remote<br>
+      • <b>Kelas D:</b> Gunting logam, pisau/cutter logam, sendok/garpu & perkakas logam<br>
       • <b>Kelas K:</b> Kompor, oven, microwave, wajan & makanan berminyak
     </p>
     <button class="btn-reset" id="btnReset" onclick="resetLock()">🔄 Pindai Benda Berikutnya</button>
   </div>
 
-  <!-- Animasi Loading Smooth 1% - 100% dalam ±1.2 Detik -->
+  <!-- Animasi Loading Smooth 1% - 100% Tepat dalam 3 Detik (3000 ms) -->
   <script>
     (function () {
       const bar = document.getElementById('progressBar');
@@ -266,18 +266,21 @@
       const step = document.getElementById('loaderStep');
       const overlay = document.getElementById('loadingOverlay');
 
-      let current = 1;
-      const timer = setInterval(() => {
-        current += 3;
-        if (current > 100) current = 100;
+      const duration = 3000;
+      const startTime = performance.now();
+
+      function animateLoading(now) {
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const current = Math.max(1, Math.round(progress * 100));
 
         if (bar) bar.style.width = current + '%';
         if (pct) pct.innerText = current + '%';
 
         if (step) {
-          if (current < 40) {
+          if (current < 35) {
             step.innerText = 'Menyiapkan kamera perangkat...';
-          } else if (current < 80) {
+          } else if (current < 75) {
             step.innerText = 'Mengkalibrasi sensor visual...';
           } else if (current < 100) {
             step.innerText = 'Membuka tampilan WebAR...';
@@ -286,16 +289,19 @@
           }
         }
 
-        if (current >= 100) {
-          clearInterval(timer);
+        if (progress < 1) {
+          requestAnimationFrame(animateLoading);
+        } else {
           setTimeout(() => {
             if (overlay) {
               overlay.style.opacity = '0';
-              setTimeout(() => { overlay.style.display = 'none'; }, 220);
+              setTimeout(() => { overlay.style.display = 'none'; }, 280);
             }
           }, 150);
         }
-      }, 30);
+      }
+
+      requestAnimationFrame(animateLoading);
     })();
   </script>
 
@@ -314,25 +320,26 @@
     let lockedResult = null;
     let detector = null;
 
-    // Daftar Objek Rumah, Kampus & Lingkungan -> Kelas Kebakaran (A, B, C, D, K)
+    // Daftar Objek Kelas, Kampus, Rumah & Lingkungan -> Kelas Kebakaran (A, B, C, D, K)
     const fireClassRules = {
-      // KELAS A: Bahan Padat Non-Logam
-      'book': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Buku / Kertas Kampus', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Material selulosa/padat non-logam (buku, kertas, modul kuliah, kardus) yang meninggalkan abu dan bara saat terbakar.' },
-      'backpack': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Tas Ransel / Kain', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Serat kain dan nilon/poliester padat yang terbakar membentuk bara api.' },
-      'handbag': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Tas / Bahan Kulit & Kain', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Material padat organik/sintetis yang termasuk klasifikasi kebakaran Kelas A.' },
-      'suitcase': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Koper / Wadah Polimer Padat', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Bahan plastik padat dan kain pelapis yang tergolong bahan bakar padat Kelas A.' },
-      'chair': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Kursi Kayu / Plastik', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Perabotan ruang kelas atau rumah berbahan kayu, busa, dan plastik padat (Kelas A).' },
-      'dining table': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Meja Kayu / Meja Belajar', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Furnitur kayu/tripleks di lingkungan kampus maupun rumah yang mudah terbakar.' },
-      'couch': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Sofa / Kain & Busa', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Material tekstil dan busa poliuretan padat termasuk potensi kebakaran Kelas A.' },
+      // KELAS A: Bahan Padat Non-Logam (Papan tulis, alat tulis, meja, kursi, buku, tas, plastik/kayu)
+      'book': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Buku / Kertas / Papan Tulis', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Material padat non-logam (buku, kertas, modul kuliah, papan tulis kayu/melamin, kardus) yang meninggalkan abu dan bara saat terbakar.' },
+      'toothbrush': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Alat Tulis (Pulpen / Pensil / Spidol)', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Alat tulis berbahan plastik polimer dan kayu (pulpen, pensil, spidol, penggaris plastik) tergolong bahan bakar padat Kelas A.' },
+      'backpack': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Tas Ransel / Tempat Pensil Kain', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Serat kain, kanvas, dan nilon/poliester padat yang terbakar membentuk bara api.' },
+      'handbag': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Tas / Map / Bahan Kulit & Kain', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Material padat organik/sintetis yang termasuk klasifikasi kebakaran Kelas A.' },
+      'suitcase': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Koper / Kotak Penyimpanan Padat', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Bahan plastik padat dan kain pelapis yang tergolong bahan bakar padat Kelas A.' },
+      'chair': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Kursi Kelas / Kursi Kayu & Plastik', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Perabotan ruang kelas, kantor, atau rumah berbahan kayu, busa, dan dudukan plastik padat (Kelas A).' },
+      'dining table': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Meja Belajar / Meja Kerja / Papan Tulis', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Furnitur kayu, tripleks, atau papan melamin di ruang kelas maupun rumah yang mudah terbakar.' },
+      'couch': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Sofa / Kursi Busa & Kain', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Material tekstil dan busa poliuretan padat termasuk potensi kebakaran Kelas A.' },
       'bed': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Kasur / Tekstil Kamar', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Bahan padat mudah terbakar (kain, kapas, busa) pada area hunian/asrama.' },
-      'bench': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Bangku Taman / Lingkungan', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Bangku kayu atau komposit plastik di lingkungan luar ruangan (Kelas A).' },
+      'bench': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Bangku Panjang / Bangku Kelas', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Bangku kayu atau komposit plastik di lingkungan kampus maupun luar ruangan (Kelas A).' },
       'potted plant': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Tanaman / Pot & Ranting Kering', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Material organik kering (daun, ranting, pot plastik) di lingkungan sekitar.' },
       'umbrella': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Payung Kain / Poliester', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Bahan kain sintetis dan gagang plastik padat yang termasuk Kelas A.' },
       'teddy bear': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Boneka / Bahan Kapas & Kain', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Serat kain dan kapas padat di dalam rumah yang mudah tersulut api.' },
-      'bowl': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Mangkuk Plastik / Melamin (Padat)', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Peralatan rumah tangga berbahan plastik/melamin/kayu padat yang meleleh dan terbakar sebagai material Kelas A.' },
+      'bowl': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Mangkuk Plastik / Melamin (Padat)', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Peralatan berbahan plastik/melamin/kayu padat yang meleleh dan terbakar sebagai material Kelas A.' },
 
       // KELAS B: Cairan & Gas Mudah Terbakar
-      'bottle': { kelas: 'B', simbol: '■ Persegi Merah', namaBenda: 'Botol Cairan / Alkohol / Pelarut', judul: 'Kelas B — Cairan Mudah Terbakar', color: '#dc2626', desc: 'Representasi botol cairan mudah terbakar (hand sanitizer alkohol, bensin, tiner, cairan pembersih/lab). Uap cairan sangat mudah menyala.' },
+      'bottle': { kelas: 'B', simbol: '■ Persegi Merah', namaBenda: 'Botol Cairan / Alkohol / Tinta Pelarut', judul: 'Kelas B — Cairan Mudah Terbakar', color: '#dc2626', desc: 'Representasi botol cairan mudah terbakar (hand sanitizer alkohol, tinta spidol/pelarut, bensin, tiner, cairan pembersih/lab).' },
       'cup': { kelas: 'B', simbol: '■ Persegi Merah', namaBenda: 'Wadah Cairan Mudah Terbakar', judul: 'Kelas B — Cairan Mudah Terbakar', color: '#dc2626', desc: 'Simulasi cairan mudah terbakar pada wadah terbuka yang berisiko tumpah dan memperluas nyala api.' },
       'wine glass': { kelas: 'B', simbol: '■ Persegi Merah', namaBenda: 'Wadah Cairan Beralkohol', judul: 'Kelas B — Cairan Mudah Terbakar', color: '#dc2626', desc: 'Cairan dengan titik nyala rendah (flammable liquid) masuk dalam kategori Kelas B.' },
       'vase': { kelas: 'B', simbol: '■ Persegi Merah', namaBenda: 'Tabung / Wadah Cairan Kimia', judul: 'Kelas B — Cairan Mudah Terbakar', color: '#dc2626', desc: 'Simulasi wadah bahan cair mudah terbakar di laboratorium kampus atau lingkungan kerja.' },
@@ -343,13 +350,13 @@
       'keyboard': { kelas: 'C', simbol: '● Lingkaran Biru', namaBenda: 'Keyboard / Perangkat Komputer', judul: 'Kelas C — Peralatan Listrik Aktif', color: '#2563eb', desc: 'Komponen perangkat komputer yang terhubung dengan instalasi listrik aktif.' },
       'mouse': { kelas: 'C', simbol: '● Lingkaran Biru', namaBenda: 'Mouse / Perangkat Elektronik', judul: 'Kelas C — Peralatan Listrik Aktif', color: '#2563eb', desc: 'Perangkat keras elektronik yang beroperasi dengan suplai daya listrik.' },
       'tv': { kelas: 'C', simbol: '● Lingkaran Biru', namaBenda: 'Monitor / Layar TV / Proyektor', judul: 'Kelas C — Peralatan Listrik Aktif', color: '#2563eb', desc: 'Peralatan listrik bertegangan tinggi di ruang kelas/rumah; penyiraman air berisiko fatal akibat konduksi listrik.' },
-      'remote': { kelas: 'C', simbol: '● Lingkaran Biru', namaBenda: 'Remote / Perangkat Baterai', judul: 'Kelas C — Peralatan Listrik Aktif', color: '#2563eb', desc: 'Komponen rangkaian elektronik berdaya baterai/listrik.' },
+      'remote': { kelas: 'C', simbol: '● Lingkaran Biru', namaBenda: 'Remote Proyektor / Perangkat Baterai', judul: 'Kelas C — Peralatan Listrik Aktif', color: '#2563eb', desc: 'Komponen rangkaian elektronik berdaya baterai/listrik.' },
       'clock': { kelas: 'C', simbol: '● Lingkaran Biru', namaBenda: 'Jam Dinding Elektronik / Listrik', judul: 'Kelas C — Peralatan Listrik Aktif', color: '#2563eb', desc: 'Perangkat elektronik bertenaga baterai/listrik di ruang kelas maupun rumah.' },
       'hair drier': { kelas: 'C', simbol: '● Lingkaran Biru', namaBenda: 'Alat Pemanas Listrik (Hair Dryer)', judul: 'Kelas C — Peralatan Listrik Aktif', color: '#2563eb', desc: 'Peralatan listrik berdaya tinggi dengan elemen pemanas yang rawan korsleting.' },
 
       // KELAS D: Logam Mudah Terbakar
       'scissors': { kelas: 'D', simbol: '★ Bintang Kuning', namaBenda: 'Gunting Logam (Simulasi Logam)', judul: 'Kelas D — Logam Mudah Terbakar', color: '#ca8a04', desc: 'Simulasi material logam reaktif (magnesium, titanium, serbuk aluminium, natrium) yang terbakar pada suhu sangat tinggi.' },
-      'knife': { kelas: 'D', simbol: '★ Bintang Kuning', namaBenda: 'Bilah / Pisau Logam (Simulasi)', judul: 'Kelas D — Logam Mudah Terbakar', color: '#ca8a04', desc: 'Simulasi logam mudah terbakar. Dilarang disiram air karena memicu reaksi ledakan gas hidrogen.' },
+      'knife': { kelas: 'D', simbol: '★ Bintang Kuning', namaBenda: 'Cutter / Pisau Logam (Simulasi)', judul: 'Kelas D — Logam Mudah Terbakar', color: '#ca8a04', desc: 'Simulasi logam mudah terbakar. Dilarang disiram air karena memicu reaksi ledakan gas hidrogen.' },
       'fork': { kelas: 'D', simbol: '★ Bintang Kuning', namaBenda: 'Garpu / Perkakas Logam (Simulasi)', judul: 'Kelas D — Logam Mudah Terbakar', color: '#ca8a04', desc: 'Simulasi kebakaran logam reaktif yang membutuhkan serbuk kering khusus (Dry Powder Kelas D).' },
       'spoon': { kelas: 'D', simbol: '★ Bintang Kuning', namaBenda: 'Sendok / Bahan Logam (Simulasi)', judul: 'Kelas D — Logam Mudah Terbakar', color: '#ca8a04', desc: 'Simulasi material logam yang dapat terbakar pada suhu ekstrem di bengkel/industri.' },
 
@@ -375,12 +382,12 @@
       badge.style.background = '#64748b';
       badge.innerText = 'SIAP MEMINDAI';
       document.getElementById('detectedObj').innerText = 'Menunggu objek stabil';
-      document.getElementById('resultTitle').innerText = 'Contoh Benda Rumah, Kampus & Lingkungan:';
+      document.getElementById('resultTitle').innerText = 'Contoh Benda Kelas, Kampus & Rumah:';
       document.getElementById('resultDesc').innerHTML = `
-        • <b>Kelas A:</b> Buku/kertas, tas ransel, kursi/meja kayu, mangkuk plastik/melamin<br>
-        • <b>Kelas B:</b> Botol cairan/alkohol/hand sanitizer, wadah cairan<br>
-        • <b>Kelas C:</b> Laptop, HP, monitor/TV, keyboard, mouse, remote<br>
-        • <b>Kelas D:</b> Gunting, pisau, sendok/garpu & perkakas logam<br>
+        • <b>Kelas A:</b> Papan tulis, alat tulis (pulpen, spidol, pensil, buku/kertas), meja, kursi, tas, mangkuk<br>
+        • <b>Kelas B:</b> Botol cairan/alkohol/tinta isi ulang/hand sanitizer, wadah cairan<br>
+        • <b>Kelas C:</b> Laptop, HP, monitor/proyektor/TV, keyboard, mouse, remote<br>
+        • <b>Kelas D:</b> Gunting logam, pisau/cutter logam, sendok/garpu & perkakas logam<br>
         • <b>Kelas K:</b> Kompor, oven, microwave, wajan & makanan berminyak
       `;
     }
@@ -450,7 +457,7 @@
         canvas.height = video.videoHeight;
       }
 
-      const predictions = await detector.detect(video, 5, 0.50);
+      const predictions = await detector.detect(video, 5, 0.48);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       let bestPred = null;
