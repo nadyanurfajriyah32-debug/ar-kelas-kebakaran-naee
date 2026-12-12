@@ -16,64 +16,7 @@
       font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     }
 
-    /* Layar Loading Cepat */
-    #loadingOverlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.96);
-      color: #f8fafc;
-      z-index: 9999;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      align-items: center;
-      padding: 24px;
-      text-align: center;
-      transition: opacity 0.25s ease;
-    }
-    .loader-icon {
-      font-size: 40px;
-      margin-bottom: 10px;
-      animation: pulse 0.9s infinite alternate;
-    }
-    @keyframes pulse {
-      from { transform: scale(0.95); opacity: 0.85; }
-      to { transform: scale(1.06); opacity: 1; }
-    }
-    .loader-title {
-      font-size: 17px;
-      font-weight: 700;
-      margin-bottom: 6px;
-    }
-    .loader-step {
-      font-size: 12.5px;
-      color: #94a3b8;
-      margin-bottom: 14px;
-      min-height: 18px;
-    }
-    .progress-container {
-      width: 100%;
-      max-width: 300px;
-      height: 8px;
-      background: #1e293b;
-      border-radius: 999px;
-      overflow: hidden;
-      border: 1px solid #334155;
-    }
-    .progress-bar {
-      width: 25%;
-      height: 100%;
-      background: linear-gradient(90deg, #f97316, #ef4444);
-      transition: width 0.2s ease;
-    }
-    .progress-percent {
-      margin-top: 6px;
-      font-size: 12px;
-      font-weight: 600;
-      color: #cbd5e1;
-    }
-
-    /* Kamera & Canvas AR */
+    /* Kamera & Canvas AR Langsung Tampil Tanpa Tertutup Layar Hitam */
     #video {
       position: fixed;
       top: 0; left: 0;
@@ -99,23 +42,23 @@
       transform: translate(-50%, -50%);
       width: 245px;
       height: 245px;
-      border: 2.5px dashed rgba(255, 255, 255, 0.65);
+      border: 2.5px dashed rgba(255, 255, 255, 0.7);
       border-radius: 18px;
       z-index: 3;
       pointer-events: none;
-      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.16);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.15);
       transition: border-color 0.2s ease;
     }
 
-    /* Banner Panduan Pencahayaan & Sudut Kamera */
+    /* Banner Panduan & Progres Cepat di Atas */
     .guide-bar {
       position: fixed;
       top: 12px;
       left: 50%;
       transform: translateX(-50%);
-      background: rgba(15, 23, 42, 0.88);
+      background: rgba(15, 23, 42, 0.9);
       color: #f8fafc;
-      padding: 9px 14px;
+      padding: 10px 14px;
       border-radius: 14px;
       font-size: 11.5px;
       line-height: 1.4;
@@ -123,15 +66,31 @@
       width: 92%;
       max-width: 440px;
       box-shadow: 0 4px 12px rgba(0,0,0,0.4);
-      border: 1px solid rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.14);
     }
     .guide-status {
       font-weight: 700;
       color: #38bdf8;
-      margin-bottom: 3px;
+      margin-bottom: 4px;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 6px;
+    }
+    /* Mini Progress Bar di Header */
+    .mini-progress {
+      width: 100%;
+      height: 4px;
+      background: #1e293b;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 5px;
+    }
+    .mini-progress-fill {
+      width: 20%;
+      height: 100%;
+      background: linear-gradient(90deg, #38bdf8, #4ade80);
+      transition: width 0.25s ease;
     }
 
     /* Kartu Hasil Deteksi AR di Bawah */
@@ -203,22 +162,14 @@
 </head>
 <body>
 
-  <!-- Overlay Loading Cepat -->
-  <div id="loadingOverlay">
-    <div class="loader-icon">🔥</div>
-    <div class="loader-title">Menyiapkan Pemindai WebAR</div>
-    <div class="loader-step" id="loaderStep">Mengaktifkan kamera & sistem pemindai...</div>
-    <div class="progress-container">
-      <div class="progress-bar" id="progressBar"></div>
-    </div>
-    <div class="progress-percent" id="progressPercent">30%</div>
-  </div>
-
-  <!-- Panduan Penggunaan & Status Stabilisasi -->
+  <!-- Panduan Penggunaan & Status Progres Cepat -->
   <div class="guide-bar">
     <div class="guide-status">
-      <span id="scanStatus">🔍 Arahkan bingkai ke 1 objek</span>
+      <span id="scanStatus">⚡ Menyiapkan pemindai (20%)...</span>
       <span id="lockCounter">0/5 frame</span>
+    </div>
+    <div class="mini-progress" id="miniProgressBox">
+      <div class="mini-progress-fill" id="miniProgressFill"></div>
     </div>
     <div>
       💡 <b>Panduan:</b> Pastikan cahaya terang, jarak kamera 30–50 cm, dan posisikan 1 benda di tengah bingkai agar hasil terkunci akurat.
@@ -253,15 +204,15 @@
     const canvas = document.getElementById('canvas');
     const ctx = canvas.getContext('2d');
 
-    // Stabilisasi 5 frame konsisten (cepat terkunci namun tetap akurat)
     const REQUIRED_STABLE_FRAMES = 5;
     let candidateClass = null;
     let stableFrameCount = 0;
     let lockedResult = null;
+    let detector = null;
 
     // Daftar Objek Rumah, Kampus & Lingkungan -> Kelas Kebakaran (A, B, C, D, K)
     const fireClassRules = {
-      // KELAS A: Bahan Padat Non-Logam (Rumah, Kampus, Lingkungan)
+      // KELAS A: Bahan Padat Non-Logam
       'book': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Buku / Kertas Kampus', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Material selulosa/padat non-logam (buku, kertas, modul kuliah, kardus) yang meninggalkan abu dan bara saat terbakar.' },
       'backpack': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Tas Ransel / Kain', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Serat kain dan nilon/poliester padat yang terbakar membentuk bara api.' },
       'handbag': { kelas: 'A', simbol: '▲ Segitiga Hijau', namaBenda: 'Tas / Bahan Kulit & Kain', judul: 'Kelas A — Bahan Padat Mudah Terbakar', color: '#16a34a', desc: 'Material padat organik/sintetis yang termasuk klasifikasi kebakaran Kelas A.' },
@@ -305,12 +256,11 @@
       'donut': { kelas: 'K', simbol: '⬡ Segi Enam Hitam', namaBenda: 'Olahan Gorengan Minyak Panas', judul: 'Kelas K — Minyak & Lemak Memasak', color: '#1e293b', desc: 'Residu minyak goreng panas pada penggorengan dapur rumah tangga maupun komersial.' }
     };
 
-    let detector = null;
-
-    function updateProgress(percent, stepText) {
-      document.getElementById('progressBar').style.width = percent + '%';
-      document.getElementById('progressPercent').innerText = percent + '%';
-      document.getElementById('loaderStep').innerText = stepText;
+    function setHeaderProgress(pct, text, color = '#38bdf8') {
+      document.getElementById('miniProgressFill').style.width = pct + '%';
+      const statusEl = document.getElementById('scanStatus');
+      statusEl.innerText = text;
+      statusEl.style.color = color;
     }
 
     function resetLock() {
@@ -320,7 +270,7 @@
       document.getElementById('lockCounter').innerText = `0/${REQUIRED_STABLE_FRAMES} frame`;
       document.getElementById('scanStatus').innerText = '🔍 Arahkan bingkai ke 1 objek';
       document.getElementById('scanStatus').style.color = '#38bdf8';
-      document.getElementById('scanReticle').style.borderColor = 'rgba(255, 255, 255, 0.65)';
+      document.getElementById('scanReticle').style.borderColor = 'rgba(255, 255, 255, 0.7)';
       document.getElementById('btnReset').style.display = 'none';
 
       document.getElementById('resultCard').style.borderLeftColor = '#64748b';
@@ -354,37 +304,35 @@
       document.getElementById('scanReticle').style.borderColor = rule.color;
     }
 
-    async function setupCamera() {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: 'environment',
-            width: { ideal: 1280 },
-            height: { ideal: 720 }
-          },
-          audio: false
-        });
+    // Buka kamera secara non-blocking (langsung tampil seketika)
+    function startCameraFast() {
+      navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: 'environment',
+          width: { ideal: 640 },
+          height: { ideal: 480 }
+        },
+        audio: false
+      }).then((stream) => {
         video.srcObject = stream;
-        return new Promise((resolve) => {
-          video.onloadedmetadata = () => {
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-            resolve(video);
-          };
-        });
-      } catch (err) {
-        updateProgress(0, '❌ Gagal akses kamera. Izinkan akses kamera di browser & muat ulang.');
+        video.play().catch(() => {});
+        video.onloadedmetadata = () => {
+          canvas.width = video.videoWidth || 640;
+          canvas.height = video.videoHeight || 480;
+        };
+      }).catch((err) => {
+        setHeaderProgress(100, '❌ Izinkan akses kamera di pengaturan browser', '#f87171');
         console.error(err);
-      }
+      });
     }
 
-    // Cek apakah titik tengah objek berada di dekat area pemindaian utama
     function isInsideFocusArea(bbox) {
+      if (!canvas.width || !canvas.height) return true;
       const [x, y, w, h] = bbox;
       const objCenterX = x + w / 2;
       const objCenterY = y + h / 2;
-      const marginX = canvas.width * 0.12;
-      const marginY = canvas.height * 0.10;
+      const marginX = canvas.width * 0.10;
+      const marginY = canvas.height * 0.08;
       return (
         objCenterX >= marginX &&
         objCenterX <= canvas.width - marginX &&
@@ -394,12 +342,19 @@
     }
 
     async function detectFrame() {
-      if (!detector) return;
+      if (!detector || video.readyState < 2) {
+        requestAnimationFrame(detectFrame);
+        return;
+      }
+
+      if (canvas.width !== video.videoWidth && video.videoWidth > 0) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+      }
 
       const predictions = await detector.detect(video, 5, 0.50);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      // Pilih 1 objek utama di area fokus dengan skor tertinggi
       let bestPred = null;
       for (const pred of predictions) {
         if (fireClassRules[pred.class] && isInsideFocusArea(pred.bbox)) {
@@ -409,7 +364,6 @@
         }
       }
 
-      // Jika sudah terkunci, pertahankan hasil & kotak AR dengan stabil
       if (lockedResult) {
         const { rule, score } = lockedResult;
         if (bestPred && fireClassRules[bestPred.class].kelas === rule.kelas) {
@@ -419,7 +373,6 @@
         return;
       }
 
-      // Stabilisasi 5 frame berturut-turut sebelum mengunci kelas
       if (bestPred) {
         const rule = fireClassRules[bestPred.class];
 
@@ -441,14 +394,12 @@
           applyLockedUI(rule, bestPred.score);
           drawARBox(bestPred.bbox, rule, bestPred.score);
         }
-      } else {
-        if (stableFrameCount > 0) {
-          stableFrameCount = 0;
-          candidateClass = null;
-          document.getElementById('lockCounter').innerText = `0/${REQUIRED_STABLE_FRAMES} frame`;
-          document.getElementById('scanStatus').innerText = '🔍 Arahkan bingkai ke 1 objek';
-          document.getElementById('scanStatus').style.color = '#38bdf8';
-        }
+      } else if (stableFrameCount > 0) {
+        stableFrameCount = 0;
+        candidateClass = null;
+        document.getElementById('lockCounter').innerText = `0/${REQUIRED_STABLE_FRAMES} frame`;
+        document.getElementById('scanStatus').innerText = '🔍 Arahkan bingkai ke 1 objek';
+        document.getElementById('scanStatus').style.color = '#38bdf8';
       }
 
       requestAnimationFrame(detectFrame);
@@ -483,17 +434,32 @@
       ctx.fillText(labelText, x + 9, y > 32 ? y - 11 : y + 21);
     }
 
-    // Muat kamera & sistem deteksi secara paralel agar loading sangat cepat
     async function init() {
-      updateProgress(35, 'Menghubungkan kamera perangkat...');
-      const cameraPromise = setupCamera();
-      const detectorPromise = cocoSsd.load({ base: 'lite_mobilenet_v2' });
+      // 1. Kamera langsung jalan duluan tanpa menunggu proses lain
+      startCameraFast();
+      setHeaderProgress(45, '⚡ Memuat data pengenal objek (45%)...');
 
-      await cameraPromise;
-      updateProgress(75, 'Menyiapkan kalibrasi pemindai...');
-      detector = await detectorPromise;
-      updateProgress(100, 'Pemindai siap digunakan!');
+      try {
+        // 2. Pastikan mesin grafis siap & unduh versi ringan lite_mobilenet_v2
+        await tf.ready();
+        setHeaderProgress(75, '⚡ Mengkalibrasi sensor visual (75%)...');
+        detector = await cocoSsd.load({ base: 'lite_mobilenet_v2' });
 
-      const overlay = document.getElementById('loadingOverlay');
-      overlay.style.opacity = '0';
-      setTimeout(() => overlay.style.display = 'none',
+        setHeaderProgress(100, '✅ Pemindai Aktif — Arahkan ke 1 benda', '#4ade80');
+        setTimeout(() => {
+          document.getElementById('miniProgressBox').style.display = 'none';
+          document.getElementById('scanStatus').innerText = '🔍 Arahkan bingkai ke 1 objek';
+          document.getElementById('scanStatus').style.color = '#38bdf8';
+        }, 700);
+
+        detectFrame();
+      } catch (err) {
+        setHeaderProgress(100, '⚠️ Gangguan jaringan, muat ulang halaman', '#f87171');
+        console.error(err);
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
