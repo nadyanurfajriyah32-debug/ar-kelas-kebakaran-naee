@@ -13,7 +13,7 @@
       font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     }
 
-    /* Layar Loading Cepat & Dijamin Tertutup */
+    /* Layar Loading Cepat 1% - 100% */
     #loadingOverlay {
       position: fixed;
       inset: 0;
@@ -42,7 +42,7 @@
     .loader-icon {
       font-size: 46px;
       margin-bottom: 10px;
-      animation: pulse 0.7s infinite alternate;
+      animation: pulse 0.6s infinite alternate;
     }
     @keyframes pulse {
       from { transform: scale(0.94); }
@@ -69,16 +69,16 @@
       border: 1px solid #334155;
     }
     .progress-bar {
-      width: 30%;
+      width: 1%;
       height: 100%;
       background: linear-gradient(90deg, #f97316, #ef4444);
-      transition: width 0.25s ease-out;
     }
     .progress-percent {
       margin-top: 8px;
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 700;
       color: #e2e8f0;
+      font-variant-numeric: tabular-nums;
     }
 
     /* Kamera & Canvas AR */
@@ -212,16 +212,16 @@
 </head>
 <body>
 
-  <!-- Loading Screen Cepat -->
+  <!-- Loading Screen Cepat 1% - 100% -->
   <div id="loadingOverlay">
     <div class="loader-badge">MEDIA PEMBELAJARAN WEBAR</div>
     <div class="loader-icon">🔥</div>
     <div class="loader-title">Pemindai Kelas Kebakaran</div>
-    <div class="loader-step" id="loaderStep">Menyiapkan kamera & sensor visual...</div>
+    <div class="loader-step" id="loaderStep">Menyiapkan kamera perangkat...</div>
     <div class="progress-container">
       <div class="progress-bar" id="progressBar"></div>
     </div>
-    <div class="progress-percent" id="progressPercent">30%</div>
+    <div class="progress-percent" id="progressPercent">1%</div>
   </div>
 
   <!-- Panduan Penggunaan -->
@@ -258,7 +258,7 @@
     <button class="btn-reset" id="btnReset" onclick="resetLock()">🔄 Pindai Benda Berikutnya</button>
   </div>
 
-  <!-- Script Independen agar Loading Screen Pasti Selesai dalam 1.5 Detik -->
+  <!-- Animasi Loading Smooth 1% - 100% dalam ±1.2 Detik -->
   <script>
     (function () {
       const bar = document.getElementById('progressBar');
@@ -266,24 +266,36 @@
       const step = document.getElementById('loaderStep');
       const overlay = document.getElementById('loadingOverlay');
 
-      setTimeout(() => {
-        if (bar) bar.style.width = '68%';
-        if (pct) pct.innerText = '68%';
-        if (step) step.innerText = 'Membuka tampilan kamera WebAR...';
-      }, 450);
+      let current = 1;
+      const timer = setInterval(() => {
+        current += 3;
+        if (current > 100) current = 100;
 
-      setTimeout(() => {
-        if (bar) bar.style.width = '100%';
-        if (pct) pct.innerText = '100%';
-        if (step) step.innerText = 'Siap memindai!';
-      }, 1050);
+        if (bar) bar.style.width = current + '%';
+        if (pct) pct.innerText = current + '%';
 
-      setTimeout(() => {
-        if (overlay) {
-          overlay.style.opacity = '0';
-          setTimeout(() => { overlay.style.display = 'none'; }, 250);
+        if (step) {
+          if (current < 40) {
+            step.innerText = 'Menyiapkan kamera perangkat...';
+          } else if (current < 80) {
+            step.innerText = 'Mengkalibrasi sensor visual...';
+          } else if (current < 100) {
+            step.innerText = 'Membuka tampilan WebAR...';
+          } else {
+            step.innerText = 'Siap memindai!';
+          }
         }
-      }, 1350);
+
+        if (current >= 100) {
+          clearInterval(timer);
+          setTimeout(() => {
+            if (overlay) {
+              overlay.style.opacity = '0';
+              setTimeout(() => { overlay.style.display = 'none'; }, 220);
+            }
+          }, 150);
+        }
+      }, 30);
     })();
   </script>
 
