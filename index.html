@@ -377,21 +377,38 @@
       'donut': { kelas: 'K', simbol: '⬡ Segi Enam Hitam', namaBenda: 'Olahan Gorengan Minyak Panas', judul: 'Kelas K — Minyak & Lemak Memasak', color: '#1e293b', desc: 'Residu minyak goreng panas pada penggorengan dapur rumah tangga maupun komersial.' }
     };
 
-    // Penyaring pintar agar pulpen yang terbaca sebagai remote/HP ramping tetap masuk Kelas A
+    // Penyaring geometri agar pulpen (baik tegak, miring/diagonal, maupun dipegang tangan)
+    // tidak pernah salah diklasifikasikan sebagai HP (Kelas C) atau Gunting (Kelas D)
     function resolveRuleForPrediction(pred) {
       const [x, y, w, h] = pred.bbox;
+      const screenW = canvas.width || 640;
+      const screenH = canvas.height || 480;
       const aspectRatio = Math.max(w / (h || 1), h / (w || 1));
-      const minSide = Math.min(w, h);
-      const minScreenSide = Math.min(canvas.width || 640, canvas.height || 480);
+      const widthRatio = w / screenW;
+      const heightRatio = h / screenH;
 
-      if (pred.class === 'remote') {
-        if (aspectRatio >= 2.2 || minSide < minScreenSide * 0.16) {
+      // Label kandidat yang sering terdeteksi saat memindai pulpen di tangan / di meja
+      const penLookAlikeLabels = ['remote', 'cell phone', 'scissors', 'fork', 'knife', 'spoon', 'toothbrush'];
+
+      if (penLookAlikeLabels.includes(pred.class)) {
+        // 1. Bentuk memanjang/ramping (rasio >= 2.1) -> pasti pulpen/alat tulis (Kelas A)
+        if (aspectRatio >= 2.1) {
           return penRule;
         }
-      }
-
-      if (pred.class === 'cell phone' && pred.score < 0.60) {
-        return null;
+        // 2. Pulpen diarahkan miring/diagonal di tengah bingkai (lebar < 35% layar atau skor < 0.72)
+        if (
+          (pred.class === 'remote' || pred.class === 'scissors' || pred.class === 'fork') &&
+          (widthRatio < 0.36 || pred.score < 0.72)
+        ) {
+          return penRule;
+        }
+        // 3. Pulpen dipegang tangan sering terbaca 'cell phone' dengan bentuk sempit atau skor sedang
+        if (
+          pred.class === 'cell phone' &&
+          (widthRatio < 0.24 || aspectRatio >= 1.9 || pred.score < 0.74)
+        ) {
+          return penRule;
+        }
       }
 
       return fireClassRules[pred.class] || null;
@@ -487,7 +504,7 @@
         canvas.height = video.videoHeight;
       }
 
-      const predictions = await detector.detect(video, 5, 0.45);
+      const predictions = await detector.detect(video, 5, 0.42);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       let bestPred = null;
